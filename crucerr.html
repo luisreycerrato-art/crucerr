@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sistema Crucerr - Inventario y Facturas</title>
+    <title>Crucerr Pro - Sistema en la Nube</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <style>
         :root {
@@ -12,153 +13,140 @@
             --amarillo-alerta: #f1c40f;
             --blanco: #ffffff;
             --gris-fondo: #f4f7f6;
+            --rojo: #e74c3c;
         }
-        body { font-family: sans-serif; background-color: var(--gris-fondo); margin: 0; color: var(--azul-crucerr); }
-        header { background-color: var(--azul-crucerr); color: white; padding: 15px; text-align: center; border-bottom: 5px solid var(--verde-crucerr); }
-        .container { padding: 20px; max-width: 1100px; margin: auto; display: flex; gap: 20px; flex-wrap: wrap; }
-        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); flex: 1; min-width: 300px; }
-        h2 { border-left: 5px solid var(--amarillo-alerta); padding-left: 10px; font-size: 1.2rem; }
-        input, select { width: 100%; padding: 10px; margin: 8px 0; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
-        button { background-color: var(--verde-crucerr); color: white; border: none; padding: 12px; cursor: pointer; border-radius: 4px; font-weight: bold; width: 100%; margin-top: 10px; }
-        button:hover { opacity: 0.8; }
-        table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 0.9rem; }
-        th, td { padding: 10px; border-bottom: 1px solid #ddd; text-align: left; }
-        th { background: var(--azul-crucerr); color: white; }
-        .stock-bajo { background-color: #fff3cd; color: #856404; }
+        body { font-family: 'Segoe UI', sans-serif; background-color: var(--gris-fondo); margin: 0; color: var(--azul-crucerr); }
+        header { background-color: var(--azul-crucerr); color: white; padding: 15px; text-align: center; border-bottom: 5px solid var(--verde-crucerr); box-shadow: 0 2px 10px rgba(0,0,0,0.2); }
+        .status-bar { font-size: 0.8rem; background: #000; color: #0f0; padding: 5px; text-align: center; }
+        .container { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 20px; max-width: 1200px; margin: auto; }
+        .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        h2 { border-left: 5px solid var(--verde-crucerr); padding-left: 10px; font-size: 1.2rem; margin-top: 0; }
+        input, select { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; }
+        button { background-color: var(--verde-crucerr); color: white; border: none; padding: 14px; cursor: pointer; border-radius: 6px; font-weight: bold; width: 100%; margin-top: 10px; }
+        button:hover { filter: brightness(1.1); }
+        button.btn-factura { background-color: var(--azul-crucerr); }
+        button.btn-saldar { background-color: var(--amarillo-alerta); color: black; padding: 5px 10px; width: auto; font-size: 0.7rem; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { padding: 12px; border-bottom: 1px solid #eee; text-align: left; }
+        .credito-item { background: #fff9e6; border: 1px solid #ffeeba; padding: 10px; border-radius: 8px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+        @media (max-width: 850px) { .container { grid-template-columns: 1fr; } }
     </style>
 </head>
 <body>
 
 <header>
-    <h1>Sistema Crucerr: Inventario y Facturación</h1>
+    <h1>GRUPO CRUCERR</h1>
+    <div id="conexion" class="status-bar">Conectando con la base de datos...</div>
 </header>
 
 <div class="container">
     <div class="card">
-        <h2>📦 Registrar Inventario</h2>
-        <input type="text" id="inv-nombre" placeholder="Nombre del Medicamento">
-        <input type="number" id="inv-precio" placeholder="Precio de Venta (Lps)">
-        <input type="number" id="inv-stock" placeholder="Cantidad Inicial">
-        <button onclick="agregarAlInventario()">Guardar en Inventario</button>
+        <h2>📦 Inventario Crucerr</h2>
+        <input type="text" id="inv-nombre" placeholder="Medicamento">
+        <input type="number" id="inv-precio" placeholder="Precio Venta (Lps)">
+        <input type="number" id="inv-stock" placeholder="Stock Inicial">
+        <button onclick="agregarAlInventario()">Guardar en Nube</button>
         
-        <h3>Lista de Productos</h3>
-        <table id="tabla-inv">
+        <h3>Existencias</h3>
+        <table>
             <thead><tr><th>Producto</th><th>Precio</th><th>Stock</th></tr></thead>
             <tbody id="cuerpo-inv"></tbody>
         </table>
     </div>
 
     <div class="card">
-        <h2>📄 Nueva Factura / Venta</h2>
+        <h2>📄 Pedido / Factura</h2>
         <input type="text" id="fac-cliente" placeholder="Nombre del Cliente">
-        <select id="fac-producto">
-            <option value="">Seleccione un producto...</option>
+        <select id="fac-producto"><option value="">Cargando...</option></select>
+        <input type="number" id="fac-cantidad" placeholder="Cantidad">
+        <select id="fac-metodo">
+            <option value="contado">Contado</option>
+            <option value="credito">Crédito</option>
         </select>
-        <input type="number" id="fac-cantidad" placeholder="Cantidad a vender" min="1">
-        <button onclick="generarFactura()" style="background-color: var(--azul-crucerr);">Generar Factura PDF</button>
-        <p id="mensaje-error" style="color: red; font-size: 0.8rem;"></p>
+        <button class="btn-factura" onclick="generarVenta()">Procesar Pedido</button>
+
+        <h2 style="margin-top: 30px; color: var(--rojo);">💳 Cuentas por Cobrar</h2>
+        <div id="lista-creditos"></div>
     </div>
 </div>
 
 <script>
-    let inventario = JSON.parse(localStorage.getItem('crucerr_inv')) || [];
-
-    function agregarAlInventario() {
-        const nombre = document.getElementById('inv-nombre').value;
-        const precio = parseFloat(document.getElementById('inv-precio').value);
-        const stock = parseInt(document.getElementById('inv-stock').value);
-
-        if (nombre && precio && stock) {
-            inventario.push({ nombre, precio, stock });
-            actualizarTodo();
-            document.getElementById('inv-nombre').value = '';
-            document.getElementById('inv-precio').value = '';
-            document.getElementById('inv-stock').value = '';
-        }
+    // --- 🔑 CONFIGURACIÓN CRUCERR ---
+    const SB_URL = 'TU_URL_AQUÍ'; 
+    const SB_KEY = 'TU_KEY_ANON_PUBLIC_AQUÍ';
+    const _supabase = supabase.createClient(SB_URL, SB_KEY);https://jbdfuhowfqfjmpjygaow.supabase.co
+sb_publishable_4mLkbjij9oGVtS_zX051VQ_Vsbjjga9
+    async function init() {
+        document.getElementById('conexion').innerText = "🟢 CRUCERR ONLINE - CONECTADO";
+        await cargarTodo();
     }
 
-    function actualizarTodo() {
-        localStorage.setItem('crucerr_inv', JSON.stringify(inventario));
-        
-        // Actualizar Tabla
+    async function cargarTodo() {
+        const { data: productos } = await _supabase.from('inventario').select('*').order('nombre');
         const cuerpo = document.getElementById('cuerpo-inv');
-        cuerpo.innerHTML = '';
-        
-        // Actualizar Selector de Factura
         const selector = document.getElementById('fac-producto');
-        selector.innerHTML = '<option value="">Seleccione un producto...</option>';
+        cuerpo.innerHTML = '';
+        selector.innerHTML = '<option value="">Seleccione...</option>';
 
-        inventario.forEach((prod, index) => {
-            // Llenar tabla
-            const fila = `
-                <tr class="${prod.stock < 5 ? 'stock-bajo' : ''}">
-                    <td>${prod.nombre}</td>
-                    <td>L. ${prod.precio}</td>
-                    <td>${prod.stock}</td>
-                </tr>`;
-            cuerpo.innerHTML += fila;
+        productos.forEach(p => {
+            cuerpo.innerHTML += `<tr><td>${p.nombre}</td><td>L. ${p.precio}</td><td>${p.stock}</td></tr>`;
+            selector.innerHTML += `<option value="${p.id}" data-precio="${p.precio}" data-stock="${p.stock}">${p.nombre}</option>`;
+        });
 
-            // Llenar selector
-            const opcion = <option value="${index}">${prod.nombre} (L. ${prod.precio})</option>;
-            selector.innerHTML += opcion;
+        const { data: deudas } = await _supabase.from('ventas').select('*, inventario(nombre)').eq('pagado', false);
+        const divCreditos = document.getElementById('lista-creditos');
+        divCreditos.innerHTML = deudas.length === 0 ? '<p>No hay deudas.</p>' : '';
+        deudas.forEach(d => {
+            divCreditos.innerHTML += `
+                <div class="credito-item">
+                    <div><strong>${d.cliente}</strong><br><small>${d.inventario.nombre}</small><br><b>L. ${d.total}</b></div>
+                    <button class="btn-saldar" onclick="saldarDeuda(${d.id})">Saldar</button>
+                </div>`;
         });
     }
 
-    async function generarFactura() {
-        const { jsPDF } = window.jspdf;
-        const cliente = document.getElementById('fac-cliente').value;
-        const prodIndex = document.getElementById('fac-producto').value;
-        const cantidad = parseInt(document.getElementById('fac-cantidad').value);
-        const error = document.getElementById('mensaje-error');
-
-        if (!cliente || prodIndex === "" || isNaN(cantidad)) {
-            error.innerText = "Por favor, llene todos los campos de venta.";
-            return;
+    async function agregarAlInventario() {
+        const nombre = document.getElementById('inv-nombre').value;
+        const precio = parseFloat(document.getElementById('inv-precio').value);
+        const stock = parseInt(document.getElementById('inv-stock').value);
+        if (nombre && precio && stock) {
+            await _supabase.from('inventario').insert([{ nombre, precio, stock }]);
+            cargarTodo();
+            document.getElementById('inv-nombre').value = '';
         }
-
-        const producto = inventario[prodIndex];
-
-        if (cantidad > producto.stock) {
-            error.innerText = "No hay suficiente stock disponible.";
-            return;
-        }
-
-        // Restar del inventario
-        producto.stock -= cantidad;
-        error.innerText = "";
-        actualizarTodo();
-
-        // Crear PDF
-        const doc = new jsPDF();
-        doc.setFontSize(20);
-        doc.setTextColor(26, 58, 90); // Azul Crucerr
-        doc.text("FACTURA DE VENTA - CRUCERR", 20, 20);
-        
-        doc.setFontSize(12);
-        doc.setTextColor(0, 0, 0);
-        doc.text(Cliente: ${cliente}, 20, 40);
-        doc.text(Fecha: ${new Date().toLocaleDateString()}, 20, 50);
-        
-        doc.line(20, 55, 190, 55); // Línea decorativa
-        
-        doc.text("Producto", 20, 70);
-        doc.text("Cantidad", 100, 70);
-        doc.text("Total", 160, 70);
-        
-        doc.text(${producto.nombre}, 20, 80);
-        doc.text(${cantidad}, 100, 80);
-        doc.text(L. ${cantidad * producto.precio}, 160, 80);
-        
-        doc.setFontSize(14);
-        doc.text(TOTAL A PAGAR: L. ${cantidad * producto.precio}, 120, 100);
-        
-        doc.save(Factura_${cliente}_Crucerr.pdf);
-        alert("Venta realizada y PDF descargado.");
     }
 
-    // Iniciar datos
-    actualizarTodo();
-</script>
+    async function generarVenta() {
+        const { jsPDF } = window.jspdf;
+        const cliente = document.getElementById('fac-cliente').value;
+        const pId = document.getElementById('fac-producto').value;
+        const cant = parseInt(document.getElementById('fac-cantidad').value);
+        const metodo = document.getElementById('fac-metodo').value;
+        const sel = document.getElementById('fac-producto');
+        const precio = parseFloat(sel.options[sel.selectedIndex].getAttribute('data-precio'));
+        const stockAct = parseInt(sel.options[sel.selectedIndex].getAttribute('data-stock'));
 
+        if (!cliente || !pId || isNaN(cant)) return alert("Datos incompletos");
+        if (cant > stockAct) return alert("Sin stock suficiente");
+
+        const total = cant * precio;
+        await _supabase.from('ventas').insert([{ cliente, producto_id: pId, cantidad: cant, total, metodo_pago: metodo, pagado: metodo === 'contado' }]);
+        await _supabase.from('inventario').update({ stock: stockAct - cant }).eq('id', pId);
+
+        const doc = new jsPDF();
+        doc.text("GRUPO CRUCERR", 20, 20);
+        doc.text(`Cliente: ${cliente}`, 20, 30);
+        doc.text(`Total: Lps. ${total}`, 20, 40);
+        doc.save(`Factura_Crucerr_${cliente}.pdf`);
+        cargarTodo();
+    }
+
+    async function saldarDeuda(id) {
+        await _supabase.from('ventas').update({ pagado: true }).eq('id', id);
+        cargarTodo();
+    }
+
+    init();
+</script>
 </body>
 </html>
